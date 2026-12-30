@@ -35,8 +35,8 @@ At session start read `HANDOFF.md` if there is one, then the top of
   box must be covered by `window.appBusy` (see `app/update.js`).
 - **After a merge, confirm it is live** before saying so: the publish succeeded, and
   `version.json` on the site shows the new commit.
-- **Test like a phone.** A real browser at 393 by 852, offline too. Take a screenshot
-  before saying done.
+- **Test like a phone.** `node tests/run.js`, `node tests/phone.cjs` and
+  `node tests/update.cjs`, then look at screenshots at 393 by 852, light and dark.
 - No packages, no trackers, nothing loaded from another website. The page's security line
   (CSP, in `index.html`) blocks it on purpose.
 
@@ -48,10 +48,21 @@ At session start read `HANDOFF.md` if there is one, then the top of
 
 ## Things that broke before
 
+- Two publishers ran at once, and the old one put the old app back. After every merge, check
+  the runs: "pages build and deployment" must not be there. If it is, Settings > Pages >
+  Source isn't "GitHub Actions" yet.
 - The first GitHub Pages build never started after Pages was switched on. A second push
   started it.
-- White iPhone clock on a light page: the Home Screen app always draws the status bar in
-  white, so there has to be something dark behind it.
+- A phone falls asleep with a sheet open. Anything that says "now" or "today" has to be
+  worked out again when the app comes back (dose time, History, unsaved pain score).
+- A one-tap Undo in History removed a dose from the night before without naming it. Undo
+  names the change, asks when it isn't fresh, and can be put back.
+- Warnings that only looked backwards missed a sedative logged after a backdated dose.
+  Look 24 hours both ways.
+- A double tap landed on the button a warning had just put there, and skipped the warning.
+  Call `pause()` whenever a warning swaps the buttons.
+- An iPhone Home Screen app draws the clock and battery in white. On a light page they
+  vanish, so `body::before` in `styles.css` keeps a dark strip behind them.
 
 ## Keep this file lean
 

@@ -15,11 +15,14 @@
     oxycodone: { marks5: [4, 6], marks10: [6, 8], limit: 20, apapPer5: null },
     advil: { marks: [4, 6], limit: 1200 },
     dulc: { target: 3, unit: "tablets", strength: "", form: "" },
-    water: { goal: 3, oz: 16 }
+    water: { goal: 3, oz: 16 },
+    pills: { filled: null, count: null }
   });
-  const RX_SEDATING = /seroquel|quetiapine|benadryl|diphenhydramine|zzzquil|unisom|doxylamine|nyquil|trazodone|hydroxyzine|xanax|alprazolam|ativan|lorazepam|klonopin|clonazepam|valium|diazepam|ambien|zolpidem|lunesta|gabapentin|pregabalin|lyrica|flexeril|cyclobenzaprine|robaxin|methocarbamol|tramadol|codeine|hydrocodone|morphine|percocet|melatonin|mirtazapine|alcohol/i;
-  const RX_APAP = /percocet|norco|vicodin|nyquil|dayquil|theraflu|excedrin|midol|acetaminophen|paracetamol|apap|tylenol/i;
-  const RX_NSAID = /aleve|naproxen|aspirin|ibuprofen|motrin|meloxicam|toradol|ketorolac|celebrex|celecoxib|diclofenac|excedrin|indomethacin/i;
+  /* Names people type under "Other medicine". Not complete, so the "Can make you drowsy" box still matters. */
+  const RX_SEDATING = /seroquel|quetiapine|benadryl|diphenhydramine|zzzquil|unisom|doxylamine|nyquil|trazodone|hydroxyzine|vistaril|atarax|xanax|alprazolam|ativan|lorazepam|klonopin|clonazepam|valium|diazepam|temazepam|restoril|ambien|zolpidem|lunesta|eszopiclone|sonata|zaleplon|gabapentin|neurontin|pregabalin|lyrica|flexeril|cyclobenzaprine|robaxin|methocarbamol|\bsoma\b|carisoprodol|skelaxin|metaxalone|zanaflex|tizanidine|baclofen|tramadol|ultram|ultracet|codeine|hydrocodone|norco|vicodin|lortab|morphine|ms contin|oxycodone|oxycontin|roxicodone|percocet|roxicet|endocet|dilaudid|hydromorphone|fentanyl|methadone|suboxone|buprenorphine|tapentadol|nucynta|demerol|meperidine|butalbital|fioricet|phenobarbital|olanzapine|zyprexa|risperidone|risperdal|amitriptyline|elavil|doxepin|mirtazapine|remeron|promethazine|phenergan|dramamine|dimenhydrinate|meclizine|melatonin|cannabis|marijuana|\bthc\b|edible|kratom|alcohol|\bwine\b|\bbeer\b|liquor|\bpm\b/i;
+  const RX_APAP = /percocet|norco|vicodin|lortab|roxicet|endocet|ultracet|fioricet|nyquil|dayquil|theraflu|excedrin|midol|acetaminophen|paracetamol|apap|tylenol|5\/325/i;
+  const RX_NSAID = /advil|motrin|ibuprofen|aleve|naproxen|naprosyn|aspirin|ecotrin|alka-?seltzer|bc powder|goody|meloxicam|mobic|toradol|ketorolac|celebrex|celecoxib|diclofenac|voltaren|nabumetone|etodolac|excedrin|indomethacin/i;
+  const RX_CARD = /^\s*(extra strength\s+)?(tylenol|acetaminophen|oxycodone|roxicodone|advil|ibuprofen|motrin)\b(?!.*\bpm\b)/i;
 
   const pad = (n) => String(n).padStart(2, "0");
   const dayKey = (t) => { const d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
@@ -38,6 +41,8 @@
     s.advil = { marks: pair(A.marks, [4, 6]), limit: num(A.limit, 200, 3200, 1200) };
     s.dulc = { target: Math.round(num(L.target, 1, 10, 3)), unit: L.unit === "times" ? "times" : "tablets", strength: str(L.strength, 40), form: str(L.form, 60) };
     s.water = { goal: Math.round(num(W.goal, 1, 12, 3)), oz: num(W.oz, 4, 64, 16) };
+    const P = a.pills || {}, K = P.count || {}, cn = num(K.n, 0, 1000, null), ca = num(K.at, 1e12, 4e12, 0);
+    s.pills = { filled: num(P.filled, 1, 1000, null), count: cn != null && ca ? { n: cn, at: ca } : null };
     const seen = new Set(), entries = [];
     for (const e of Array.isArray(r.entries) ? r.entries : []) {
       if (!e || !TYPES.includes(e.type)) continue;
@@ -58,7 +63,8 @@
     entries.sort((x, y) => x.at - y.at);
     const water = {};
     for (const k of Object.keys(r.water || {})) if (/^\d{4}-\d\d-\d\d$/.test(k)) { const oz = num(r.water[k], 0, 1000, 0); if (oz) water[k] = oz; }
-    return { v: 1, rev: num(r.rev, 0, 1e15, 0), settings: s, entries, water };
+    const questions = (Array.isArray(r.questions) ? r.questions : []).slice(0, 100).filter((q) => q && str(q.text, 300).trim()).map((q, i) => ({ id: str(q.id, 60) || "q" + i, text: str(q.text, 300), done: !!q.done }));
+    return { v: 1, rev: num(r.rev, 0, 1e15, 0), settings: s, entries, water, questions, backupAt: num(r.backupAt, 1e12, 4e12, 0) };
   }
 
   const doses = (S, med, skip) => S.entries.filter((e) => e.type === "med" && e.med === med && e.id !== skip);
@@ -85,12 +91,13 @@
   function amounts(S, med, skip) {
     const l = doses(S, med, skip).map((e) => ({ at: e.at, mg: e.mg }));
     const per = S.settings.oxycodone.apapPer5;
-    if (med === "tylenol" && per > 0) for (const e of doses(S, "oxycodone", skip)) l.push({ at: e.at, mg: e.mg == null ? null : (e.mg / 5) * per });
+    if (med === "tylenol" && per > 0) for (const e of doses(S, "oxycodone", skip)) l.push({ at: e.at, mg: e.mg == null ? null : (e.mg / 5) * per, from: "oxycodone" });
     return l;
   }
+  /* count is this medicine's own doses. mg can also hold acetaminophen that came inside oxycodone. */
   function rolling(S, med, t, skip) {
     let mg = 0, count = 0, unknown = 0;
-    for (const e of amounts(S, med, skip)) if (e.at > t - D && e.at <= t) { count++; if (e.mg == null) unknown++; else mg += e.mg; }
+    for (const e of amounts(S, med, skip)) if (e.at > t - D && e.at <= t) { if (!e.from) count++; if (e.mg == null) unknown++; else mg += e.mg; }
     return { mg, count, unknown };
   }
   /* Highest 24-hour total this dose would be part of, including doses logged after it. */
@@ -99,6 +106,8 @@
     for (const e of amounts(S, med, skip)) if (e.at > at && e.at < at + D) top = Math.max(top, rolling(S, med, e.at, skip).mg);
     return top + mg;
   }
+  /* Doses with no amount within 24 hours of a time: any total there is a minimum. */
+  const unknownNear = (S, med, at, skip) => amounts(S, med, skip).filter((e) => e.mg == null && Math.abs(e.at - at) < D).length;
   /* If mg now would pass the limit, when enough has rolled off. null means it fits now. */
   function fitsAt(S, med, mg, now) {
     const lim = S.settings[med].limit;
@@ -117,6 +126,7 @@
     const out = [], skip = e.id;
     if (e.type !== "med") return out;
     if (e.med === "other") {
+      if (RX_CARD.test(e.name)) out.push("This medicine has its own card on Today. Log it there, or its timing and 24-hour total will be wrong.");
       if ((e.sedating || RX_SEDATING.test(e.name)) && doses(S, "oxycodone").some((o) => Math.abs(o.at - e.at) < D)) out.push(e.name + " can cause drowsiness, and there's oxycodone within 24 hours of it. Together they can slow breathing. Check with your surgeon or a pharmacist.");
       if (RX_APAP.test(e.name)) out.push(e.name + " may contain acetaminophen. This app won't add it to your Tylenol total, so check the label.");
       if (RX_NSAID.test(e.name) && doses(S, "advil").some((o) => Math.abs(o.at - e.at) < D)) out.push(e.name + " is in the same family as Advil. Don't combine them unless your clinician said to.");
@@ -141,13 +151,39 @@
         if (per > 0) { const q = projected(S, "tylenol", (e.mg / 5) * per, e.at, skip); if (q > S.settings.tylenol.limit) out.push("With the acetaminophen in this tablet, that's " + N(q) + " mg in 24 hours, over your " + N(S.settings.tylenol.limit) + " mg limit."); }
       }
     }
-    if (e.med === "oxycodone") for (const x of sedatives(S, e.at - D, e.at)) { out.push(x.name + " was logged at " + when(x.at) + ". With oxycodone it can slow breathing. Check with your surgeon or a pharmacist."); break; }
-    if (e.med === "advil") for (const x of nsaids(S, e.at - D, e.at)) { out.push(x.name + " was logged at " + when(x.at) + ". It's in the same family as Advil."); break; }
+    if (e.med === "oxycodone") for (const x of sedatives(S, e.at - D, e.at + D)) { out.push(x.name + " was logged at " + when(x.at) + ". With oxycodone it can slow breathing. Check with your surgeon or a pharmacist."); break; }
+    if (e.med === "advil") for (const x of nsaids(S, e.at - D, e.at + D)) { out.push(x.name + " was logged at " + when(x.at) + ". It's in the same family as Advil."); break; }
     return out;
   }
+  /* Oxycodone pills that should be in the bottle, from the last count, or from a full bottle and every logged dose. */
+  function pillsLeft(S, now) {
+    const p = S.settings.pills, from = p.count ? p.count.n : p.filled; if (from == null) return null;
+    let used = 0, unknown = 0;
+    for (const e of doses(S, "oxycodone")) if (e.at <= now && (!p.count || e.at > p.count.at)) { if (e.mg == null) unknown++; else used += e.mg / 5; }
+    return { left: from - used, unknown, counted: p.count ? p.count.at : 0 };
+  }
+  /* What needs saying right now, worst first. act is a button the screen can offer. */
+  function attention(S, now, when) {
+    const bad = [], warn = [], c = S.settings, add = (l, text, act, label) => l.push({ level: l === bad ? "bad" : "warn", text, act, label });
+    const ty = rolling(S, "tylenol", now);
+    if (ty.mg > APAP_MAX) add(bad, N(ty.mg) + " mg of acetaminophen in 24 hours, over the 4,000 mg maximum. Take no more, and call Poison Control now, even if you feel fine: 1-800-222-1222.");
+    else if (ty.mg > c.tylenol.limit) add(bad, "Tylenol: " + N(ty.mg) + " mg in 24 hours, over your " + N(c.tylenol.limit) + " mg limit. Ask your surgeon or a pharmacist before any more.");
+    for (const k of ["oxycodone", "advil"]) { const r = rolling(S, k, now); if (r.mg > c[k].limit) add(bad, MEDS[k].name + ": " + N(r.mg) + " mg in 24 hours, over your " + N(c[k].limit) + " mg limit. Ask your surgeon or a pharmacist before any more."); }
+    const x = sedatives(S, now - D, now).pop(); if (x) add(bad, x.name + " at " + when(x.at) + ". With oxycodone it can slow your breathing. Ask your surgeon or a pharmacist before taking both.");
+    const o = marks(S, "oxycodone", now); if (o && o.combined && now < o.at[1]) add(warn, "Your last oxycodone pills were close together, so they count as one bigger dose with the longer spacing.");
+    if (o && c.oxycodone.apapPer5 == null) add(warn, "Does the oxycodone bottle say acetaminophen, APAP or 5/325? It changes your Tylenol total.", "apap", "Answer");
+    const n = nsaids(S, now - D, now).pop(); if (n) add(warn, n.name + " at " + when(n.at) + " is in the same family as Advil. Don't combine them.");
+    for (const k of Object.keys(MEDS)) { const u = rolling(S, k, now).unknown; if (u && k !== "tylenol" || u && doses(S, "tylenol").some((e) => e.mg == null && e.at > now - D && e.at <= now)) add(warn, MEDS[k].name + " has a dose with no amount, so the real 24-hour total is higher."); }
+    const b = S.entries.filter((e) => e.type === "bm" && e.at <= now).pop(); if (b && now - b.at > 3 * D) add(warn, "No bowel movement logged in 3 days. If that's right, call your surgeon's office.");
+    if (S.entries.some((e) => e.at > now + MIN)) add(warn, "An entry is in the future. Check this phone's clock.");
+    return bad.concat(warn);
+  }
+  /* One calendar day of a medicine. inside is acetaminophen that came with oxycodone, already part of mg. */
+  function dayOf(S, med, key) { const o = { mg: 0, count: 0, unknown: 0, inside: 0 }; for (const e of amounts(S, med)) if (dayKey(e.at) === key) { if (!e.from) o.count++; if (e.mg == null) o.unknown++; else { o.mg += e.mg; if (e.from) o.inside += e.mg; } } return o; }
+  const painOn = (S, key) => { const l = S.entries.filter((e) => e.type === "pain" && dayKey(e.at) === key); return l.length ? l.reduce((n, e) => n + e.score, 0) / l.length : null; };
   const dulcOn = (S, key) => S.entries.filter((e) => e.type === "dulc" && dayKey(e.at) === key).reduce((n, e) => n + (S.settings.dulc.unit === "times" ? 1 : e.qty), 0);
   const postop = (surgery, now) => { if (!surgery) return null; const [y, m, d] = surgery.split("-").map(Number), n = new Date(now); return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(y, m - 1, d)) / D); };
 
-  g.Core = { H, D, MIN, APAP_OTC, APAP_MAX, MEDS, defaults, clean, dayKey, marks, rolling, projected, fitsAt, checks, sedatives, nsaids, dulcOn, postop, N, RX_SEDATING };
+  g.Core = { H, D, MIN, APAP_OTC, APAP_MAX, MEDS, defaults, clean, dayKey, marks, rolling, projected, fitsAt, checks, sedatives, nsaids, pillsLeft, attention, dayOf, unknownNear, painOn, dulcOn, postop, N, RX_SEDATING };
   if (typeof module !== "undefined") module.exports = g.Core;
 })(typeof self !== "undefined" ? self : globalThis);

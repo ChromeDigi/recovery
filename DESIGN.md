@@ -1,30 +1,60 @@
 # DESIGN.md: Recovery
 
-Calm and dark, one color per medicine. It must never look like a pharmacy ad or a game.
-All values live in one place: the `:root` block in `app/styles.css`.
+One color per medicine, big rounded cards, one clear number in each. Calm enough for 3 AM.
+It must never look like a pharmacy ad or a game.
+All values live in one place: the two `:root` blocks at the top of `app/styles.css`.
 When a value changes, this file changes in the same commit.
 
 ## Colors
 | Name | Dark | Light | Use |
 |---|---|---|---|
-| `--bg` | #000 | #f3f2ee | Page |
-| `--card` | #101317 | #fff | Cards |
-| `--ink` | #eceae5 | #1c1f23 | Main text, main buttons |
-| `--soft` | #a3a8ae | #5b6168 | Second text |
-| `--ty` | #86abd2 | #33608f | Tylenol |
-| `--ox` | #d2ab6d | #855a12 | Oxycodone |
-| `--ad` | #ac9cd0 | #66519a | Advil |
-| `--du` | #8fb7a0 | #3a6b50 | Dulcolax |
-| `--wa` | #72bcc1 | #1b6b72 | Water |
-| `--al` / `--bad` | #e6b98a / #f0a096 | #6d4308 / #98281b | Caution / stop |
+| `--bg` | #07090b | #f7f6f3 | Page |
+| `--sheet` | #12171a | #fff | Sheets and the tab bar |
+| `--ink` | #f1efe9 | #15191c | Main text, main buttons |
+| `--soft` | #a2aaaf | #566067 | Second text |
+| `--ty` | #8db8e2 | #1f5d92 | Tylenol |
+| `--tyb` | #13212e | #dcebf8 | Tylenol card |
+| `--ox` | #e0b46a | #7f4e00 | Oxycodone |
+| `--oxb` | #2a2010 | #fae8c8 | Oxycodone card |
+| `--ad` | #b7a5e4 | #5a43a0 | Advil |
+| `--adb` | #1f1a30 | #e8e2f8 | Advil card |
+| `--du` | #93c4a6 | #235f3c | Dulcolax |
+| `--dub` | #14251c | #dcefe2 | Dulcolax card |
+| `--wa` | #6fc9cd | #07636a | Water |
+| `--wab` | #0d2528 | #d3f0f0 | Water card |
+| `--pa` | #eba394 | #a13a28 | Pain |
+| `--pab` | #2b1a19 | #fbe0da | Pain card |
+| `--otb` | #151b1f | #eceae4 | Everything else |
+| `--al` | #f0c58f | #6b4100 | Caution text |
+| `--albg` | #2c1f10 | #fdeacb | Caution box |
+| `--bad` | #ffb0a4 | #8f1f12 | Stop text |
+| `--badbg` | #3b1512 | #fbdcd6 | Stop box |
+
+`--m-ty` and the other `--m-` colors are stronger versions for charts, so thin marks can be
+told apart, also by color-blind readers. All text has a contrast of at least 4.5 to 1.
 
 ## Type
-The phone's own system font. 17px body, countdowns 32 to 42px, nothing under 13px.
+Figtree, one file on the phone. Page titles 28px, sheet titles 26px, countdowns 22px and
+34px, body 16px, nothing under 13px. Numbers all have the same width, so countdowns don't
+jiggle.
+
+## Spacing, corners, shadows
+Page edge 14px, 10px between cards. Corners: cards 26px, tiles 20px, buttons 17 to 20px,
+sheets 32px. No shadows except the slider knob.
 
 ## Parts
-Cards with 22px corners, sheets that slide up from the bottom, a three-part tab bar.
-Things to tap are at least 44px, the dose buttons 60px.
+- Timeline: one bar per medicine from now to its last mark, a pill at each mark (4h, 6h, 8h).
+- Medicine card: name, last dose, ring to the next mark, mark times, 24-hour bar, Log a dose.
+- Slider: 48px tall, tap or drag anywhere on it. An up-and-down swipe scrolls the page.
+- Sheet: slides up, title in the medicine's color, main button in `--ink`.
+- Stop box: amber, in the sheet itself, and then "Don't log it" becomes the main button.
+- Two columns on a phone, three from 720px.
+
+## Motion
+Rings, bars and bottles ease to their new value, sheets rise 40px in 0.28 seconds. With
+reduced motion on, nothing moves.
 
 ## Do and don't
 - Do: say how long and what time, both.
-- Don't: animate, flash, or use color alone to say something is wrong.
+- Do: name the thing in words. Color never carries a warning alone.
+- Don't: flash, bounce, celebrate a dose, or use red for anything but stop.
