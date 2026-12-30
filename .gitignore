@@ -2,3 +2,4 @@
 recovery-backup-*
 recovery-log-*
 .DS_Store
+_site/

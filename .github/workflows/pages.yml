@@ -1,0 +1,40 @@
+# Publishes the app to GitHub Pages every time main changes.
+# Needs Settings > Pages > Source set to "GitHub Actions", once.
+name: Publish the app
+
+on:
+  push:
+    branches: [main]
+    # Notes don't change the app, so they don't publish it.
+    paths-ignore: ['docs/**', '.claude/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  APP: app   # the folder with index.html
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      # The dose timing rules have to pass, or nothing is published.
+      - run: node tests/run.js
+      - run: node tools/make-site.mjs "$APP" _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

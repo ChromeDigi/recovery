@@ -134,7 +134,8 @@ function more() {
 <h3 style="color:var(--ad);margin-top:18px">Advil</h3><div class="g2">${nf("i-ada", "First mark, hours", s.advil.marks[0])}${nf("i-adb", "Second mark, hours", s.advil.marks[1])}</div>${nf("i-adl", "24-hour limit, mg", s.advil.limit)}</div></details>
 <details id="s-day"><summary>Dulcolax and water</summary><div class="in"><label for="i-dt">Dulcolax a day</label><input id="i-dt" type="number" inputmode="numeric" min="1" max="10" value="${s.dulc.target}"><label for="i-du">Count by</label>${sel("i-du", s.dulc.unit, [["tablets", "Tablets"], ["times", "Times taken"]])}<label for="i-ds">Strength on the box</label><input id="i-ds" maxlength="40" value="${E(s.dulc.strength)}" placeholder="For example, 5 mg"><label for="i-df">Type</label><input id="i-df" maxlength="60" value="${E(s.dulc.form)}" placeholder="Laxative tablet, stool softener, suppository">
 <p class="help">"Dulcolax" is several different products, so copy this from the box.</p><div class="g2">${nf("i-wg", "Bottles a day", s.water.goal)}${nf("i-wo", "Ounces per bottle", s.water.oz)}</div></div></details>
-</div><button class="prim wide" data-a="saveSet">Save settings</button><p class="hint" style="padding-top:14px">Nothing you log leaves this phone unless you share it. This is a log, not medical advice. It can't see your health history.</p>`;
+</div><button class="prim wide" data-a="saveSet">Save settings</button><p class="hint" style="padding-top:14px">Nothing you log leaves this phone unless you share it. This is a log, not medical advice. It can't see your health history.</p><p class="hint">Version <span data-app-build>local copy</span></p>`;
+  const b = document.querySelector("script[data-build]"); if (b) $("more").querySelector("[data-app-build]").textContent = b.dataset.build;
   for (const id of open) if ($(id)) $(id).open = true;
 }
 function saveSet() {
@@ -148,7 +149,10 @@ function theme() { const t = S.settings.theme, d = t === "auto" ? matchMedia("(p
 /* ---------- sheets ---------- */
 let after = null, submit = null, cur = null;
 function sheet(h, f) { $("sheetBody").innerHTML = h; submit = f || null; if (!$("sheet").open) $("sheet").showModal(); const h2 = $("sheetBody").querySelector("h2"); h2.tabIndex = -1; h2.focus(); $("sheet").scrollTop = 0; }
-const close = () => { $("sheet").open && $("sheet").close(); after = submit = cur = null; };
+const shut = () => { after = submit = cur = null; $("sheetBody").innerHTML = ""; };
+const close = () => { $("sheet").open && $("sheet").close(); shut(); };
+/* update.js asks this before it switches versions, so an open form or a half-slid bottle is never lost. */
+window.appBusy = () => !!(submit || after || drag);
 let tim; function toast(t, u) { const b = $("toast"); b.firstElementChild.textContent = t; b.lastElementChild.hidden = !u; b.hidden = false; clearTimeout(tim); tim = setTimeout(() => (b.hidden = true), u ? 9000 : 4500); }
 
 function store(e, skipCheck) {
@@ -247,8 +251,8 @@ const A = {
   hideTip: () => { try { localStorage.setItem("recovery.tip", "1"); } catch {} $("install").hidden = true; draw(); }
 };
 document.addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) return show(t.dataset.tab); const b = e.target.closest("[data-a]"); if (b && ready && A[b.dataset.a]) A[b.dataset.a](b.dataset); });
-$("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) close(); }); $("sheet").addEventListener("cancel", () => { after = submit = cur = null; });
-$("fday").addEventListener("change", (e) => { fday = e.target.value; hist(); });
+$("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) close(); }); $("sheet").addEventListener("cancel", shut);
+document.addEventListener("change", (e) => { if (e.target.id !== "fday") return; fday = e.target.value; const n = e.target.cloneNode(); n.value = fday; e.target.replaceWith(n); hist(); }); /* a fresh copy, so a chosen day doesn't count as half-typed text */
 $("file").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) readBackup(await f.text()); });
 
 /* slide the lit bottle */
@@ -260,7 +264,7 @@ $("water").addEventListener("pointerup", () => { if (!drag) return; const { k, f
 $("water").addEventListener("pointercancel", () => { drag = null; $("water")._h = ""; live(); });
 $("water").addEventListener("keydown", (e) => { const x = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key]; if (x && e.target.closest(".act")) { e.preventDefault(); A.water({ x }); $("water").querySelector(".act").focus(); } });
 
-function show(t) { tab = t; for (const s of ["today", "history", "more"]) $("p-" + s).hidden = s !== t; for (const b of document.querySelectorAll("nav button")) b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); draw(); scrollTo(0, 0); }
+function show(t) { if (tab === "more" && t !== "more") $("more").innerHTML = ""; tab = t; for (const s of ["today", "history", "more"]) $("p-" + s).hidden = s !== t; for (const b of document.querySelectorAll("nav button")) b.dataset.tab === t ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); draw(); scrollTo(0, 0); }
 function draw() {
   live(); if (tab === "history") hist(); if (tab === "more") more();
   $("empty").hidden = !ready || S.entries.length > 0 || !$("install").hidden; if (!S.entries.length) put($("empty"), `<b>Have a backup file?</b><br>Load it to bring in your history.<button data-a="restore">Load my history</button>`);
@@ -280,6 +284,5 @@ addEventListener("storage", (e) => { if (e.key === KEY && e.newValue) { const n 
   try { b = parse(await Promise.race([idbDo("readonly", (s) => s.get("log")), new Promise((r) => setTimeout(r, 3000))])); } catch {}
   S = a && b ? (b.rev > a.rev ? b : a) : a || b || S; ready = true; theme(); draw();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((r) => r.active && r.active.postMessage("refill")).catch(() => {});
 })();
 })();

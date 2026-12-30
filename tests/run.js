@@ -1,4 +1,4 @@
-const C = require("../core.js"), A = require("assert"); const { H, D } = C, T0 = Date.UTC(2030, 0, 10, 12);
+const C = require("../app/core.js"), A = require("assert"); const { H, D } = C, T0 = Date.UTC(2030, 0, 10, 12);
 let n = 0; const mk = (l, s) => C.clean({ settings: s, entries: l.map(([med, mg, h, x], i) => ({ id: "e" + i, type: "med", med, mg, at: T0 + h * H, ...x })) });
 const t = (name, f) => { f(); n++; console.log("ok  " + name); }, w = (x) => String((x - T0) / H), hrs = (m) => m.at.map((x) => +((x - T0) / H).toFixed(2));
 t("Tylenol: one 6 h mark, shared by strengths", () => A.deepEqual(hrs(C.marks(mk([["tylenol", 325, 0], ["tylenol", 1000, 1]]), "tylenol", T0 + 2 * H)), [7]));
