@@ -6,7 +6,7 @@ const KEY = "recovery.log.v1", UKEY = "recovery.undo.v1", CLS = { tylenol: "ty",
 
 /* ---------- saving ----------
    Every change is written to localStorage at once (so closing the app can't lose it) and copied to IndexedDB as a second copy. On launch the newer one wins. */
-let S = C.clean(null), undo = [], redo = null, kept = null, ready = false;
+let anyway = () => {}, S = C.clean(null), undo = [], redo = null, kept = null, ready = false;
 const idb = () => new Promise((ok, no) => { const r = indexedDB.open("recovery", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 async function idbDo(mode, f) { const d = await idb(); try { return await new Promise((ok, no) => { const t = d.transaction("kv", mode), q = f(t.objectStore("kv")); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); } finally { d.close(); } }
 function persist() {
@@ -23,9 +23,14 @@ function change(f, msg, what) { undo.push(snap(what || msg || "Your last change"
 /* Going back keeps the theme and the last backup date, and can itself be taken back. */
 function goTo(j) { const { rev, backupAt, settings: { theme: t } } = S; S = C.clean(JSON.parse(j)); S.rev = rev; S.backupAt = backupAt; S.settings.theme = t; persist(); draw(); }
 function doUndo() { const u = undo.pop(); close(); if (!u) return toast("Nothing to undo"); redo = snap(u.what); goTo(u.j); toast("Taken back: " + u.what, "redo", "Put back"); }
-function doRedo() { if (!redo) return; const r = redo; redo = null; undo.push(snap(r.what)); goTo(r.j); toast("Put back: " + r.what); }
+function doRedo() { if (!redo) return; close(); const r = redo; redo = null; undo.push(snap(r.what)); goTo(r.j); toast("Put back: " + r.what); }
 /* From History it may be hours later, so say what would go first. */
-function askUndo() { const u = undo[undo.length - 1]; if (!u) return toast("Nothing to undo"); sheet(`<h2>Undo this?</h2><p><b>${E(u.what)}</b></p>${u.at ? `<p class="help">Changed ${E(when(u.at))}</p>` : ""}${acts([["close", "Keep it", "prim"], ["undo", "Undo it"]])}`); }
+function askUndo() {
+  const u = undo[undo.length - 1], back = redo ? [["redo", "Put back: " + E(redo.what)]] : []; if (!u && !redo) return toast("Nothing to undo"); if (!u) return sheet(`<h2>Undo</h2><p>Nothing left to undo.</p>${acts([["close", "Close", "prim"]].concat(back))}`);
+  const o = C.clean(JSON.parse(u.j)), was = new Map(o.entries.map((e) => [e.id, e])), is = new Map(S.entries.map((e) => [e.id, e])), say = (e) => label(e) + ", " + when(e.at), l = [];
+  for (const e of S.entries) { const w = was.get(e.id); if (!w) l.push("Takes out " + say(e)); else if (JSON.stringify(w) !== JSON.stringify(e)) l.push("Changes " + say(e) + " back to " + (say(w) === say(e) ? "how it was" : say(w))); } for (const e of o.entries) if (!is.has(e.id)) l.push("Brings back " + say(e));
+  sheet(`<h2>Undo this?</h2>${l.length ? "" : `<p><b>${E(u.what)}</b></p>`}${u.at ? `<p class="help">Changed ${E(when(u.at))}</p>` : ""}${l.length ? `<ul>${l.slice(0, 6).map((x) => `<li>${E(x)}</li>`).join("")}${l.length > 6 ? `<li>and ${l.length - 6} more</li>` : ""}</ul>` : ""}${acts([["close", "Keep it", "prim"], ["undo", "Undo it"]].concat(back))}`);
+}
 const readUndo = () => { try { const u = JSON.parse(localStorage.getItem(UKEY)); return Array.isArray(u) ? u.map((x) => (typeof x === "string" ? { j: x, what: "The last change before the update", at: 0 } : x)).filter((x) => x && typeof x.j === "string") : []; } catch { return []; } };
 
 /* ---------- words ---------- */
@@ -64,7 +69,7 @@ const slGo = (x) => { const v = slAt(drag.el, x); if (v !== drag.v) { drag.v = v
 document.addEventListener("pointerdown", (e) => { const el = e.target.closest && e.target.closest(".sl"); if (!el || !ready || (e.button | 0) > 0) return; drag = { el, s: SL[el.dataset.s], x: e.clientX, from: SL[el.dataset.s].raw ? SL[el.dataset.s].raw() : SL[el.dataset.s].get(), v: null, on: false, id: e.pointerId }; try { el.setPointerCapture(e.pointerId); } catch {} });
 document.addEventListener("pointermove", (e) => { if (!drag || e.pointerId !== drag.id) return; if (!drag.on && Math.abs(e.clientX - drag.x) < 5) return; drag.on = true; slGo(e.clientX); });
 document.addEventListener("pointerup", (e) => { if (!drag || e.pointerId !== drag.id) return; slGo(e.clientX); const d = drag; drag = null; if (d.s.done) d.s.done(d.v); live(); });
-document.addEventListener("pointercancel", (e) => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (d.v != null) { slShow(d.el, d.from); d.s.input && d.s.input(d.from); } live(); });
+document.addEventListener("pointercancel", (e) => { if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; if (d.v != null) { d.s.input && d.s.input(d.from); slShow(d.el); } live(); });
 document.addEventListener("keydown", (e) => { const el = e.target.closest && e.target.closest(".sl"), k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key]; if (!el || !k) return; e.preventDefault(); const s = SL[el.dataset.s], v = Math.min(s.max, Math.max(s.min, s.get() + k * s.step)); slShow(el, v); s.input && s.input(v); s.done && s.done(v); });
 
 /* ---------- today ---------- */
@@ -89,9 +94,10 @@ function medCard(k, now) {
   const top = Math.max(c.limit, t.mg); r.fill.style.width = (t.mg / top) * 100 + "%";
   if (k === "tylenol") { let b = r.bar.querySelector("b"); if (top > C.APAP_OTC) { if (!b) r.bar.append((b = document.createElement("b"))); b.style.left = (C.APAP_OTC / top) * 100 + "%"; } else if (b) b.remove(); }
   txt(r.t, "24 h: " + N(t.mg) + (t.unknown ? "+" : "") + " / " + N(c.limit) + " mg");
-  let h = ""; const next = m && m.last.mg, fit = next && C.fitsAt(S, k, next, now);
-  if (t.mg > c.limit) h = "Over your limit"; else if (t.unknown) h = "At least. A dose has no amount."; else if (fit) h = N(next) + " mg more is over your limit" + (fit === Infinity ? "" : " until " + soon(fit, now)); else if (k === "tylenol" && t.mg > C.APAP_OTC) h = "Above the 3,000 mg label limit"; else if (k === "tylenol" && next && t.mg + next > C.APAP_OTC) h = N(next) + " mg more passes the label limit"; else if (k === "oxycodone" && m && m.at[0] <= now) h = "Only if you need it";
-  r.hot.hidden = !h; txt(r.hot, h);
+  const next = m && m.last.mg, fit = next && C.fitsAt(S, k, next, now), h = [];
+  if (t.unknown) h.push("At least. A dose has no amount.");
+  if (t.mg > c.limit) h.push("Over your limit"); else if (fit) h.push(N(next) + " mg more is over your limit" + (fit === Infinity ? "" : " until " + soon(fit, now))); else if (k === "tylenol" && t.mg > C.APAP_OTC) h.push("Above the 3,000 mg label limit"); else if (k === "tylenol" && next && t.mg + next > C.APAP_OTC) h.push(N(next) + " mg more passes the label limit"); else if (k === "oxycodone" && m && m.at[0] <= now) h.push("Only if you need it");
+  r.hot.hidden = !h.length; put(r.hot, h.map(E).join("<br>"));
 }
 /* The next hours at a glance: one lane per medicine that still has a mark ahead. */
 function timeline(now) {
@@ -115,7 +121,7 @@ function waterCard(part) {
 SL.water = { min: 0, max: 100, step: 5, get: () => Math.round(water().part * 100), say: (v) => v + " percent", input: (v) => waterCard(v / 100), done: (v) => { const W = water(), oz = (W.done + v / 100) * W.w.oz; if (Math.abs(oz - W.oz) > 0.01) setWater(dayKey(Date.now()), oz, "Water: " + N(one(oz)) + " oz today"); } };
 let painV = null, painAt = 0;
 function painCard(v) { const l = lastOf("pain", Date.now()), c = $("c-pain"), x = v == null ? SL.pain.get() : v; txt(c.querySelector(".hd span"), l ? "Last " + l.score + ", " + when(l.at) : "0 to 10"); txt(c.querySelector(".rgp b"), String(x)); txt(c.querySelector(".rgp .t"), PAINW(x)); }
-SL.pain = { min: 0, max: 10, step: 1, get: () => { if (painV != null) return painV; const l = lastOf("pain", Date.now()); return l ? l.score : 0; }, say: (v) => v + ", " + PAINW(v), input: (v) => { painV = v; painAt = Date.now(); painCard(v); } };
+SL.pain = { min: 0, max: 10, step: 1, raw: () => painV, get: () => { if (painV != null) return painV; const l = lastOf("pain", Date.now()); return l ? l.score : 0; }, say: (v) => v + ", " + PAINW(v), input: (v) => { painV = v; painAt = Date.now(); painCard(v); } };
 function dulcCard(now) {
   const d = S.settings.dulc, n = C.dulcOn(S, dayKey(now)), c = $("c-dulc"), l = lastOf("dulc", now);
   txt(c.querySelector(".hd span"), N(n) + " of " + d.target + " today");
@@ -188,6 +194,8 @@ document.addEventListener("pointerdown", pick); document.addEventListener("point
 let rz; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { $("tl")._h = ""; draw(); }, 150); });
 
 /* ---------- sheets ---------- */
+/* Set when a warning swaps the buttons, so the second half of a double tap can't land on the new one. */
+let hold = 0; const pause = () => { hold = Date.now() + 700; };
 let after = null, submit = null, cur = null, tick = null, V = {}, L = null;
 /* h is the text, or a function that makes it when form parts are inside, so their values start fresh. */
 function sheet(h, f, cls) { V = {}; L = null; SL_clear(); $("sheetBody").innerHTML = typeof h === "function" ? h() : h; $("sheetBody").className = cls || ""; submit = f || null; tick = null; if (!$("sheet").open) $("sheet").showModal(); const h2 = $("sheetBody").querySelector("h2"); h2.tabIndex = -1; h2.focus(); $("sheet").scrollTop = 0; slAll($("sheetBody")); }
@@ -211,7 +219,7 @@ const hrs = (x) => x + (x === 1 ? " hour" : " hours"), mgs = (x) => N(x) + " mg"
    opens or the slider moves, so a phone that falls asleep on this sheet can't shift it. */
 const agoSay = (x) => (x >= 0 ? "Just now" : -x >= 60 ? hrs(Math.floor(-x / 60)) + (-x % 60 ? " " + (-x % 60) + " min" : "") + " ago" : -x + " min ago");
 const agoNow = () => { const m = Math.round((Date.now() - V.at) / 6e4); return m < 2 ? 0 : -m; };
-const whenPart = (at) => { V.at = V.set = Date.now(); if (at) return `<label for="e-at">Date and time</label><input id="e-at" type="datetime-local" value="${local(at)}" max="${local(Date.now())}">`; SL["v:ago"] = { min: -120, max: 0, step: 5, say: agoSay, get: () => Math.max(-120, agoNow()), input: (x) => { V.set = Date.now(); V.at = V.set + x * 6e4; whenDraw(); if (L) logDraw(); } }; return `<div id="wh"><h3>When was it?<b id="o-ago">Just now</b></h3>${slider("v:ago", "How long ago")}<div class="lb"><button class="link" data-a="exact">Earlier, or an exact time</button><span>Now</span></div></div>`; };
+const whenPart = (at) => { V.at = V.set = Date.now(); if (at) return `<label for="e-at">Date and time</label><input id="e-at" type="datetime-local" value="${local(at)}" max="${local(Date.now())}">`; SL["v:ago"] = { min: -120, max: 0, step: 5, say: agoSay, raw: () => ({ at: V.at, set: V.set }), get: () => Math.max(-120, agoNow()), input: (x) => { if (x.set) { V.at = x.at; V.set = x.set; } else { V.set = Date.now(); V.at = V.set + x * 6e4; } whenDraw(); if (L) logDraw(); } }; return `<div id="wh"><h3>When was it?<b id="o-ago">Just now</b></h3>${slider("v:ago", "How long ago")}<div class="lb"><button class="link" data-a="exact">Earlier, or an exact time</button><span>Now</span></div></div>`; };
 const whenDraw = () => { const o = $("o-ago"); if (!o) return; txt(o, agoSay(agoNow())); const el = $("sheetBody").querySelector('[data-s="v:ago"]'); if (el && (!drag || drag.el !== el)) slShow(el); };
 const stale = () => !$("e-at") && Date.now() - V.set > 10 * C.MIN;
 const getAt = (old) => { const x = $("e-at"); return !x ? V.at : old && x.value === local(old) ? old : +new Date(x.value); };
@@ -224,7 +232,7 @@ function store(e, extra, sure) {
   const why = sure || same ? [] : C.checks(S, e, when);
   if (e.type === "dulc" && !old && !sure) { const n = C.dulcOn(S, dayKey(e.at)) + (S.settings.dulc.unit === "times" ? 1 : e.qty); if (n > S.settings.dulc.target) why.push("That makes " + N(n) + " for the day. You set " + S.settings.dulc.target + "."); const l = S.entries.find((x) => x.type === "dulc" && Math.abs(x.at - e.at) < 10 * C.MIN); if (l) why.push("Possible duplicate: one is already logged at " + when(l.at) + "."); }
   if (!why.length) return go();
-  sheet(`<h2>Stop and check</h2><p><b>${E(label(e))}, ${E(when(e.at))}</b></p><ul>${why.map((w) => `<li>${E(w)}</li>`).join("")}</ul><p class="help">If you haven't taken it yet, don't. Check first. If you already did, log it so your totals are right.</p>${acts([["close", "Don't log it", "prim"], ["after", "Already taken, log it"]])}`);
+  pause(); sheet(`<h2>Stop and check</h2><p><b>${E(label(e))}, ${E(when(e.at))}</b></p><ul>${why.map((w) => `<li>${E(w)}</li>`).join("")}</ul><p class="help">If you haven't taken it yet, don't. Check first. If you already did, log it so your totals are right.</p>${acts([["close", "Don't log it", "prim"], ["after", "Already taken, log it"]])}`);
   after = go;
 }
 const now0 = (o) => ({ id: uid(), at: Date.now(), note: "", ...o });
@@ -252,6 +260,7 @@ function editor(e, isNew) {
   const fields = () => (t === "dulc" ? num("qty", S.settings.dulc.unit === "times" ? "How much" : "How many tablets", e.qty, 0.5, 5, 0.5) + `<label for="e-str">Strength</label><input id="e-str" maxlength="40" value="${E(e.strength)}"><label for="e-form">Type</label><input id="e-form" maxlength="60" value="${E(e.form)}">` : t === "pain" ? num("score", "Pain", e.score, 0, 10, 1, (v) => v + ", " + PAINW(v)) : t === "bm" ? `<h3>What was it like?</h3>${seg("kind", e.kind, ["Hard", "Normal", "Soft", "Watery"].map((x) => [x, x]), 2)}<h3>Blood</h3>${seg("blood", e.blood, ["None", "A little", "A lot"].map((x) => [x, x]))}` : "");
   const head = `<h2>${t === "med" ? (e.med === "other" ? "Other medicine" : MEDS[e.med].name) : TITLE[t]}</h2>${t === "med" && isNew ? `<p class="help">Only what you've already taken.</p>` : ""}`;
   sheet(() => head + fields() + f + whenPart(isNew ? 0 : e.at) + (isNew ? "" : `<label class="ck"><input type="checkbox" id="e-ap" ${e.approx ? "checked" : ""}>Time is approximate</label>`) + `<label for="e-note">Note</label><textarea id="e-note" maxlength="500">${E(e.note)}</textarea>${isNew ? "" : `<label class="ck"><input type="checkbox" id="e-vf" ${e.verify ? "checked" : ""}>Still needs checking</label>`}${ERR}<div id="e-chk"></div><div id="e-act">${acts([["submit", "Save", "prim"], ["close", "Cancel"]].concat(isNew ? [] : [["remove", "Delete this entry", "del"]]))}</div>`, () => {
+    if (isNew && stale()) { V.set = Date.now(); $("e-chk").innerHTML = `<div class="chk"><b>This was left open</b><p>It says this happened ${E(when(V.at))}. If that's not right, move the slider first.</p></div>`; $("e-chk").scrollIntoView({ block: "center" }); return pause(); }
     const at = getAt(isNew ? 0 : e.at), o = { ...e, at, note: $("e-note").value.trim() }, b = badAt(at); if (b) return err(b);
     if ($("e-ap")) { if ($("e-ap").checked) o.approx = true; else delete o.approx; } if ($("e-vf")) { if ($("e-vf").checked) o.verify = true; else delete o.verify; }
     if (t === "med") { const m = $("e-mg").value; if ($("e-mg").validity.badInput || (m !== "" && !(+m > 0 && +m <= 10000))) return err("Check the amount."); o.mg = m === "" ? null : +m; if (e.med === "other") { o.name = $("e-name").value.trim(); if (!o.name) return err("Add a name."); o.sedating = $("e-sed").checked; } }
@@ -260,7 +269,7 @@ function editor(e, isNew) {
     if (t === "note" && !o.note) return err("Write something first.");
     /* The reasons to stop show inside the form, so a correction is never thrown away by mistake. */
     const same = !isNew && t === "med" && o.med === e.med && o.mg === e.mg && o.at === e.at && o.name === e.name, why = t !== "med" || same ? [] : C.checks(S, o, when), sig = JSON.stringify([o.mg, o.at, o.name, o.sedating]);
-    if (why.length && V.sure !== sig) { V.sure = sig; $("e-chk").innerHTML = `<div class="chk"><b>${isNew ? "Stop and check" : "Check this correction"}</b><ul>${why.map((w) => `<li>${E(w)}</li>`).join("")}</ul>${isNew ? "If you haven't taken it yet, don't. If you already did, log it so your totals are right." : "Save it if this is what really happened."}</div>`; $("e-act").innerHTML = isNew ? acts([["close", "Don't log it", "prim"], ["submit", "Already taken, log it"]]) : acts([["submit", "Save the correction", "prim"], ["close", "Leave it as it was"], ["remove", "Delete this entry", "del"]]); $("e-chk").scrollIntoView({ block: "center" }); return; }
+    if (why.length && V.sure !== sig) { V.sure = sig; $("e-chk").innerHTML = `<div class="chk"><b>${isNew ? "Stop and check" : "Check this correction"}</b><ul>${why.map((w) => `<li>${E(w)}</li>`).join("")}</ul>${isNew ? "If you haven't taken it yet, don't. If you already did, log it so your totals are right." : "Save it if this is what really happened."}</div>`; $("e-act").innerHTML = isNew ? acts([["close", "Don't log it", "prim"], ["submit", "Already taken, log it"]]) : acts([["submit", "Save the correction", "prim"], ["close", "Leave it as it was"], ["remove", "Delete this entry", "del"]]); $("e-chk").scrollIntoView({ block: "center" }); return pause(); }
     store(o, null, t === "med"); if (t === "bm" && o.blood === "A lot") sheet(`<h2>Heavy bleeding</h2><p>Call your surgeon now. If it won't stop, or you feel faint, dizzy or weak, call 911.</p>${acts([["close", "OK", "prim"]])}`);
   }, t === "med" ? CLS[e.med] || "ot" : CLS[t] || "ot"); cur = isNew ? null : e; tick = whenDraw;
 }
@@ -350,11 +359,15 @@ function restoreSheet() { sheet(`<h2>Restore from a backup</h2><p>Choose the bac
 function readBackup(t) {
   let o; try { o = JSON.parse(t.replace(/^\ufeff/, "")); } catch {} const n = o && Array.isArray(o.entries) ? C.clean(o) : null;
   if (!n || (!n.entries.length && o.entries.length)) { if (!$("r-err")) restoreSheet(); $("r-err").textContent = "That isn't a backup from this app. Nothing was changed."; $("r-err").hidden = false; return; }
-  const apply = (merge) => { const theirs = !merge || V.set0 === "backup"; close(); change(() => { if (theirs) S.settings = n.settings; if (merge) { const m = new Map(S.entries.map((e) => [e.id, e])); for (const e of n.entries) if (!m.has(e.id)) m.set(e.id, e); S.entries = [...m.values()]; S.water = { ...n.water, ...S.water }; const h = new Set(S.questions.map((q) => q.id)); S.questions = S.questions.concat(n.questions.filter((q) => !h.has(q.id))); } else { S.entries = n.entries; S.water = n.water; S.questions = n.questions; } }, n.entries.length + " entries restored"); theme(); };
-  const bare = (x) => JSON.stringify({ ...x, theme: 0 }), differ = bare(n.settings) !== bare(S.settings), mine = bare(S.settings) !== bare(C.defaults()), lim = (x) => "Tylenol up to " + mgs(x.tylenol.limit) + ", oxycodone up to " + mgs(x.oxycodone.limit) + ", Advil up to " + mgs(x.advil.limit);
+  /* What each side has set, one line per thing, so the choice shows every difference. */
+  const lines = (x) => ({ Tylenol: "every " + x.tylenol.marks[0] + " h, up to " + mgs(x.tylenol.limit), Oxycodone: x.oxycodone.marks5.join("/") + " h or " + x.oxycodone.marks10.join("/") + " h, up to " + mgs(x.oxycodone.limit), "Acetaminophen in oxycodone": x.oxycodone.apapPer5 == null ? "not checked" : x.oxycodone.apapPer5 ? mgs(x.oxycodone.apapPer5) + " a tablet" : "none", Advil: x.advil.marks.join("/") + " h, up to " + mgs(x.advil.limit), Dulcolax: x.dulc.target + " a day" + (x.dulc.form || x.dulc.strength ? ", " + [x.dulc.strength, x.dulc.form].filter(Boolean).join(" ") : ""), Water: x.water.goal + " × " + x.water.oz + " oz", "Surgery date": x.surgery || "not set", "Pill count": x.pills.count ? x.pills.count.n + " on " + dt(x.pills.count.at) : x.pills.filled ? "bottle of " + x.pills.filled : "not set" });
+  const A1 = lines(n.settings), B1 = lines(S.settings), D0 = lines(C.defaults()), diff = Object.keys(A1).filter((k) => A1[k] !== B1[k]), mine = Object.keys(B1).some((k) => B1[k] !== D0[k]);
+  const apply = (merge) => { const theirs = V.set0 ? V.set0 === "backup" : !merge; close(); change(() => {
+    if (theirs) { const t = S.settings.theme; S.settings = n.settings; if (merge) S.settings.theme = t; } else { const a = S.settings, b = n.settings; if (!a.surgery) a.surgery = b.surgery; if (a.oxycodone.apapPer5 == null) a.oxycodone.apapPer5 = b.oxycodone.apapPer5; if (!a.pills.count && a.pills.filled == null) a.pills = b.pills; if (!a.dulc.form) a.dulc.form = b.dulc.form; if (!a.dulc.strength) a.dulc.strength = b.dulc.strength; } /* the phone's settings, with only its blanks filled in */
+    if (merge) { const m = new Map(S.entries.map((e) => [e.id, e])); for (const e of n.entries) if (!m.has(e.id)) m.set(e.id, e); S.entries = [...m.values()]; S.water = { ...n.water, ...S.water }; const h = new Set(S.questions.map((q) => q.id)); S.questions = S.questions.concat(n.questions.filter((q) => !h.has(q.id))); } else { S.entries = n.entries; S.water = n.water; S.questions = n.questions; } }, n.entries.length + (n.entries.length === 1 ? " entry" : " entries") + " restored"); theme(); };
   if (!S.entries.length && !Object.keys(S.water).length) return apply(false);
   const have = new Set(S.entries.map((e) => e.id)), add = n.entries.filter((e) => !have.has(e.id)).length;
-  sheet(() => `<h2>${n.entries.length} entries found</h2><p>This phone already has ${S.entries.length}.</p>${differ ? `<h3>Which limits and settings?</h3>${seg("set0", mine ? "phone" : "backup", [["backup", "From the backup"], ["phone", "This phone's"]])}<p class="help">Backup: ${lim(n.settings)}.<br>This phone: ${lim(S.settings)}.</p>` : ""}${acts([["merge", "Add the " + add + " missing ones", "prim"], ["replace", "Replace everything with the backup"], ["close", "Cancel"]])}`); restore = apply;
+  sheet(() => `<h2>${n.entries.length} ${n.entries.length === 1 ? "entry" : "entries"} found</h2><p>This phone already has ${S.entries.length}.</p>${diff.length ? `<h3>Which settings to use?</h3>${seg("set0", mine ? "phone" : "backup", [["backup", "The backup's"], ["phone", "This phone's"]])}<ul class="help">${diff.map((k) => `<li><b>${k}</b><br>Backup: ${E(A1[k])}<br>This phone: ${E(B1[k])}</li>`).join("")}</ul>` : ""}${acts([["merge", add === 1 ? "Add the missing one" : "Add the " + add + " missing ones", "prim"], ["replace", "Replace all entries with the backup's"], ["close", "Cancel"]])}`); restore = apply;
 }
 let restore = null;
 
@@ -362,7 +375,7 @@ let restore = null;
 const newDulc = () => now0({ type: "dulc", qty: 1, strength: S.settings.dulc.strength, form: S.settings.dulc.form });
 const A = {
   log: (d) => logSheet(d.m), detail: (d) => detail(d.m), logSave: (d) => { if (stale()) return logDraw(); const e = logEntry(), b = badAt(e.at); if (b) return err(b); const x = $("e-mg"); if (x && (x.validity.badInput || !(e.mg > 0 && e.mg <= 10000))) return err("Enter the amount in mg."); if (!d.sure && C.checks(S, e, when).length) return logDraw(); store(e, L.pain == null ? null : { id: uid(), type: "pain", score: L.pain, at: Date.now(), note: "" }, true); },
-  logNow: () => { V.at = V.set = Date.now(); logDraw(); }, logThen: () => { V.set = Date.now(); logDraw(); }, painSkip: () => SL["v:lp"].input(null),
+  logNow: () => { V.at = V.set = Date.now(); logDraw(); pause(); }, logThen: () => { V.set = Date.now(); logDraw(); pause(); }, painSkip: () => SL["v:lp"].input(null),
   amount: () => { $("am").innerHTML = `<label for="e-mg">Amount in mg</label><input id="e-mg" type="number" inputmode="decimal" step="any" min="0" max="10000">`; for (const b of $("sheetBody").querySelectorAll('[data-i="mg"]')) b.setAttribute("aria-pressed", "false"); $("e-mg").oninput = logDraw; $("e-mg").focus(); logDraw(); },
   exact: () => { const t = local(V.at); $("wh").innerHTML = `<label for="e-at">Date and time</label><input id="e-at" type="datetime-local" value="${t}" max="${local(Date.now())}">`; if (L) { $("e-at").oninput = logDraw; logDraw(); } },
   seg: (d, b) => { const i = d.i; V[i] = d.v !== "" && typeof V[i] === "number" ? +d.v : d.v; for (const x of $("sheetBody").querySelectorAll(`[data-i="${i}"]`)) x.setAttribute("aria-pressed", x === b); if (L) { $("am").innerHTML = ""; logDraw(); } if (i === "theme") setTheme(d.v); },
@@ -374,7 +387,7 @@ const A = {
   painSave: () => { const v = SL.pain.get(); painV = null; store(now0({ type: "pain", score: v })); },
   waterDone: () => { const W = water(), o = (W.done + 1) * W.w.oz; setWater(dayKey(Date.now()), o, "Water: " + N(one(o)) + " oz today"); }, waterMore: () => A.waterDay({ k: dayKey(Date.now()) }),
   waterDay: (d) => { const w = S.settings.water, z = (x) => N(one(x)) + " oz"; sheet(() => `<h2>Water, ${d.k === dayKey(Date.now()) ? "today" : dt(keyDate(d.k))}</h2>${num("oz", "Total for the day", S.water[d.k] || 0, 0, Math.max(96, w.goal * w.oz * 2), Math.max(1, w.oz / 4), z)}<p class="help">Each step is a quarter bottle.</p>${acts([["submit", "Save", "prim"], ["set", "Change goal or bottle size", "", 'data-m="water"'], ["close", "Cancel"]])}`, () => { const n = V.oz; close(); setWater(d.k, n, "Water updated"); }, "wa"); },
-  safety: () => sheet(HELP), ask: askSheet, qDel: (d) => { change(() => { S.questions = S.questions.filter((q) => q.id !== d.id); }, "", "A question was deleted"); askSheet(); }, qAdd: () => { const t = $("q-new").value.trim(); if (!t) return $("q-new").focus(); change(() => { S.questions.push({ id: uid(), text: t, done: false }); }, "", "A question was added"); askSheet(); }, askDone: () => { const t = $("q-new").value.trim(); if (t) change(() => { S.questions.push({ id: uid(), text: t, done: false }); }, "Question saved"); close(); },
+  safety: () => sheet(HELP), ask: askSheet, qDel: (d) => { change(() => { S.questions = S.questions.filter((q) => q.id !== d.id); }, "", "A question was deleted"); const t = $("q-new").value; askSheet(); $("q-new").value = t; }, qAdd: () => { const t = $("q-new").value.trim(); if (!t) return $("q-new").focus(); change(() => { S.questions.push({ id: uid(), text: t, done: false }); }, "", "A question was added"); askSheet(); }, askDone: () => { const t = $("q-new").value.trim(); if (t) change(() => { S.questions.push({ id: uid(), text: t, done: false }); }, "Question saved"); close(); },
   apap: () => sheet(`<h2>Read the oxycodone bottle</h2><p>Look for "acetaminophen", "APAP" or "5/325". If it's there, each tablet also counts toward your Tylenol total.</p>${acts([["apapSet", "It says oxycodone only", "", 'data-x="0"'], ["apapSet", "It says 5/325, or 325 mg acetaminophen", "", 'data-x="325"'], ["close", "I'll check later"]])}`, null, "ox"),
   apapSet: (d) => { close(); change(() => { S.settings.oxycodone.apapPer5 = +d.x; }, "Saved"); apapCheck(); },
   edit: (d) => { const e = S.entries.find((x) => x.id === d.id); if (e) editor(e); }, remove: () => { const e = cur; close(); if (e) change(() => { S.entries = S.entries.filter((x) => x.id !== e.id); }, label(e) + " deleted"); },
@@ -387,10 +400,10 @@ const A = {
   json: async () => { if (await give("recovery-backup-" + stamp() + ".json", JSON.stringify(S, null, 1), "application/json")) { S.backupAt = Date.now(); persist(); draw(); } },
   restore: restoreSheet, useKept: () => readBackup(JSON.stringify(kept)), pick: () => $("file").click(), paste: () => readBackup($("r-txt").value), merge: () => restore(true), replace: () => restore(false),
   erase: () => sheet(`<h2>Erase everything?</h2><p>This removes your whole log and settings from this phone. Save a backup first if you might want it.</p>${acts([["close", "Keep my log", "prim"], ["eraseYes", "Erase everything", "del"]])}`),
-  eraseYes: () => { close(); const r = S.rev; S = C.clean(null); S.rev = r; undo = []; persist(); theme(); draw(); toast("Erased"); },
+  eraseYes: () => { close(); kept = null; redo = null; idbDo("readwrite", (s) => s.delete("kept")).catch(() => {}); const r = S.rev; S = C.clean(null); S.rev = r; undo = []; persist(); theme(); draw(); toast("Erased"); },
   hideTip: () => { try { localStorage.setItem("recovery.tip", "1"); } catch {} $("install").hidden = true; draw(); }
 };
-document.addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) return show(t.dataset.tab); if (e.target.closest(".sl")) return; const b = e.target.closest("[data-a]"); if (b && ready && A[b.dataset.a]) A[b.dataset.a](b.dataset, b); });
+document.addEventListener("click", (e) => { const t = e.target.closest("[data-tab]"); if (t) return show(t.dataset.tab); if (e.target.closest(".sl")) return; const b = e.target.closest("[data-a]"); if (b && b.dataset.a === "retry") return location.reload(); if (b && b.dataset.a === "anyway") return anyway(); if (Date.now() < hold && e.target.closest("dialog")) return; if (b && ready && A[b.dataset.a]) A[b.dataset.a](b.dataset, b); });
 document.addEventListener("change", (e) => { const q = e.target.dataset && e.target.dataset.q; if (q) { change(() => { const x = S.questions.find((y) => y.id === q); if (x) x.done = e.target.checked; }, "", "A question was marked"); e.target.closest(".q").classList.toggle("dn", e.target.checked); } });
 $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet") && !submit && !L && ![...$("sheetBody").querySelectorAll("textarea:not([readonly])")].some((t) => t.value.trim())) close(); }); $("sheet").addEventListener("cancel", shut);
 /* A fresh file box after each use: update.js counts a used one as unsaved work. */
@@ -416,9 +429,10 @@ addEventListener("storage", (e) => { if (e.key === KEY && e.newValue) { const n 
   try { a = parse(localStorage.getItem(KEY)); } catch {}
   if (a) { S = a; theme(); } /* right colors before the second copy is read */
   /* With a first copy, 3 seconds is plenty to look for a newer one. Without it, the second copy may be the only log there is, so wait for it. */
-  const second = idbDo("readonly", (s) => s.get("log")).then(parse), slow = setTimeout(() => { if (!ready) { $("warn").hidden = false; $("warn").textContent = "Still looking for your log. Don't log anything yet."; } }, 2500);
-  try { b = await (a ? Promise.race([second, new Promise((r) => setTimeout(r, 3000))]) : second); } catch {}
-  clearTimeout(slow); $("warn").hidden = true;
+  const tell = (t, l) => { $("warn").hidden = false; $("warn").innerHTML = `${t}${l.map(([x, y]) => `<button data-a="${x}">${y}</button>`).join("")}`; }, second = idbDo("readonly", (s) => s.get("log")).then(parse), go = new Promise((r) => { anyway = r; }); let lost = false;
+  const slow = setTimeout(() => tell("Still looking for your log. Don't log anything yet.", []), 2500), slower = setTimeout(() => tell("Your log isn't opening. Close the app and open it again.", [["retry", "Try again"], ["anyway", "Start without it"]]), 15000);
+  try { b = await Promise.race([second, a ? new Promise((r) => setTimeout(r, 3000)) : go]); } catch { lost = !a; }
+  clearTimeout(slow); clearTimeout(slower); $("warn").hidden = true; if (lost) tell("Couldn't read the log saved on this phone. If you've logged here before, try again before you log anything.", [["retry", "Try again"]]);
   S = a && b ? (b.rev > a.rev ? b : a) : a || b || S; ready = true; theme(); draw();
   idbDo("readonly", (s) => s.get("kept")).then((x) => { kept = x ? parse(x) : null; }).catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

@@ -56,6 +56,8 @@ At session start read `HANDOFF.md` if there is one, then the top of
   names the change, asks when it isn't fresh, and can be put back.
 - Warnings that only looked backwards missed a sedative logged after a backdated dose.
   Look 24 hours both ways.
+- A double tap landed on the button a warning had just put there, and skipped the warning.
+  Call `pause()` whenever a warning swaps the buttons.
 - An iPhone Home Screen app draws the clock and battery in white. On a light page they
   vanish, so `body::before` in `styles.css` keeps a dark strip behind them.
 

@@ -76,3 +76,6 @@ label{display:block;font-size:16px;font-weight:600;margin:18px 0 7px}label.ck{di
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* the update bar from update.js sits above the tab bar */
 body>div[role=status][style*="2147483000"]{bottom:calc(env(safe-area-inset-bottom) + 78px)!important}
+/* and steps aside while a "logged, Undo" message shows */
+body:has(#toast:not([hidden]))>div[role=status][style*="2147483000"]{visibility:hidden}
+#warn button{display:block;width:100%;min-height:48px;margin-top:10px;border-radius:16px;background:var(--bad);color:var(--badbg);font-weight:700}
