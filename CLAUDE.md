@@ -35,8 +35,8 @@ At session start read `HANDOFF.md` if there is one, then the top of
   box must be covered by `window.appBusy` (see `app/update.js`).
 - **After a merge, confirm it is live** before saying so: the publish succeeded, and
   `version.json` on the site shows the new commit.
-- **Test like a phone.** A real browser at 393 by 852, offline too. Take a screenshot
-  before saying done.
+- **Test like a phone.** `node tests/run.js`, `node tests/phone.cjs` and
+  `node tests/update.cjs`, then look at screenshots at 393 by 852, light and dark.
 - No packages, no trackers, nothing loaded from another website. The page's security line
   (CSP, in `index.html`) blocks it on purpose.
 
@@ -50,8 +50,8 @@ At session start read `HANDOFF.md` if there is one, then the top of
 
 - The first GitHub Pages build never started after Pages was switched on. A second push
   started it.
-- White iPhone clock on a light page: the Home Screen app always draws the status bar in
-  white, so there has to be something dark behind it.
+- An iPhone Home Screen app draws the clock and battery in white. On a light page they
+  vanish, so `body::before` in `styles.css` keeps a dark strip behind them.
 
 ## Keep this file lean
 
