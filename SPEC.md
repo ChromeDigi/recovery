@@ -67,6 +67,7 @@ restore.
 - [ ] Phase 4: alarms
 
 ## Decisions
+- 2026-12-30: Dose rules made stricter after a review: sedatives and NSAIDs are checked 24 hours both ways, many more medicine names count as sedating, totals with an unknown amount say "at least", and Tylenol, oxycodone or Advil typed as "Other medicine" points to its own card.
 - 2026-12-30: New look chosen by the owner from samples: one color per medicine, countdown rings, sliders. Logging a dose is now two taps (it was one), because six Tylenol strengths don't fit a half-width card. The last strength is already picked.
 - 2026-12-29: The log lives only on the phone. Owner: health details must not be in public code or on a server.
 - 2026-12-29: Oxycodone pills taken within the first 5 mg mark of each other count as one bigger dose, and a smaller dose never shortens the wait after a bigger one. Safer reading of "switching strengths must not reset the clock".

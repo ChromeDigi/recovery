@@ -74,3 +74,5 @@ label{display:block;font-size:16px;font-weight:600;margin:18px 0 7px}label.ck{di
 @media(max-width:350px){.ms p{font-size:13.500px}.rg b{font-size:19px}.c{padding:11px}.row{grid-template-columns:6px 66px minmax(0,1fr)}}
 @media(min-width:720px){main{max-width:1080px}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}.tiles{grid-template-columns:repeat(4,minmax(0,1fr))}#hist{columns:2;column-gap:16px}.dy{break-inside:avoid;padding-bottom:4px}#tl{margin-bottom:18px}dialog{margin:auto;border-radius:32px}#sheetBody::before{display:none}#sheetBody{padding-top:22px}nav{left:50%;right:auto;transform:translateX(-50%);width:460px;bottom:14px;border:1px solid var(--line);border-radius:26px;padding:4px 8px}#toast{bottom:92px}.trg{grid-template-columns:repeat(3,minmax(0,1fr))}.tile.wide{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* the update bar from update.js sits above the tab bar */
+body>div[role=status][style*="2147483000"]{bottom:calc(env(safe-area-inset-bottom) + 78px)!important}

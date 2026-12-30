@@ -38,7 +38,9 @@ tools/make-site.mjs  from the starter kit: makes _site, sw.js and version.json
 ## Data
 One object, `{v, rev, settings, entries, water, questions, backupAt}`, written at once to localStorage
 `recovery.log.v1` and copied to IndexedDB `recovery` / `kv` / `log`. On launch the one with
-the higher `rev` wins. `recovery.undo.v1` holds the last 8 versions for Undo.
+the higher `rev` wins, and if the first is missing the app waits for the second. A stored copy
+that is newer than the log being written is moved to `kept`, never overwritten.
+`recovery.undo.v1` holds the last 8 versions for Undo, each with what changed and when.
 Anything loaded goes through `Core.clean`.
 
 ## Publishing and updates
@@ -51,6 +53,7 @@ when nothing would be lost (`window.appBusy`, half typed text).
 ## Gotchas
 - The Home Screen app and Safari keep separate logs.
 - The other app at chromedigi.github.io deletes every saved file set on the address when it
-  updates, this app's too. The log isn't in there, and the files come back on the next open.
+  updates, this app's too. The log isn't in there. `refill` in `sw.js` (added to the kit's
+  `make-site.mjs`) downloads missing files again on the next open with a connection.
 - `sw.js` still deletes `recovery-v1`, the saved files of the version before updates were
   automatic. Safe to remove once every phone has opened a newer one.

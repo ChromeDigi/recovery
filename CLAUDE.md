@@ -50,6 +50,12 @@ At session start read `HANDOFF.md` if there is one, then the top of
 
 - The first GitHub Pages build never started after Pages was switched on. A second push
   started it.
+- A phone falls asleep with a sheet open. Anything that says "now" or "today" has to be
+  worked out again when the app comes back (dose time, History, unsaved pain score).
+- A one-tap Undo in History removed a dose from the night before without naming it. Undo
+  names the change, asks when it isn't fresh, and can be put back.
+- Warnings that only looked backwards missed a sedative logged after a backdated dose.
+  Look 24 hours both ways.
 - An iPhone Home Screen app draws the clock and battery in white. On a light page they
   vanish, so `body::before` in `styles.css` keeps a dark strip behind them.
 

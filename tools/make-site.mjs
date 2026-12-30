@@ -127,8 +127,20 @@ self.addEventListener('activate', e => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
+/* Another app on this address can clear every saved file. Put back what is
+   missing, or the app would stop opening offline until the next publish. */
+let filling = null;
+const refill = () => filling || (filling = (async () => {
+  if ((await readCurrent() || BUILD) !== BUILD) return;
+  await useNew();
+  const cache = await caches.open(PREFIX + BUILD);
+  if (!(await (await caches.open(STATE)).match(STATE_URL))) await (await caches.open(STATE)).put(STATE_URL, new Response(BUILD));
+  for (const f of Object.keys(FILES)) if (!(await cache.match(f))) await keep(cache, [], f);
+})().catch(() => {}).finally(() => { filling = null; }));
+
 self.addEventListener('message', e => {
   const type = e.data && e.data.type;
+  if (type === 'newest?') e.waitUntil(refill());
   if (type === 'newest?' && e.source) e.source.postMessage({ type: 'newest', build: BUILD });
   if (type === 'use-new') e.waitUntil(useNew().then(async () => {
     if (e.ports[0]) e.ports[0].postMessage('done');
@@ -149,7 +161,7 @@ self.addEventListener('fetch', e => {
       const mine = [e.clientId, e.resultingClientId, e.replacesClientId];
       if (!(await windows()).some(c => !mine.includes(c.id))) await useNew();
     }
-    const cache = await caches.open(PREFIX + await readCurrent());
+    const cache = await caches.open(PREFIX + (await readCurrent() || BUILD));
     for (const x of page ? [p, p + 'index.html', p + '.html'] : [p]) {
       const hit = await cache.match(x);
       if (hit) return hit;
