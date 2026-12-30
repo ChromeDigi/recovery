@@ -48,6 +48,9 @@ At session start read `HANDOFF.md` if there is one, then the top of
 
 ## Things that broke before
 
+- Two publishers ran at once, and the old one put the old app back. After every merge, check
+  the runs: "pages build and deployment" must not be there. If it is, Settings > Pages >
+  Source isn't "GitHub Actions" yet.
 - The first GitHub Pages build never started after Pages was switched on. A second push
   started it.
 - A phone falls asleep with a sheet open. Anything that says "now" or "today" has to be

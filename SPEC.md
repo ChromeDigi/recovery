@@ -62,8 +62,8 @@ restore.
 
 ## Phases
 - [x] Phase 1: the log, offline, on the Home Screen
-- [ ] Phase 2: rules, notes and updates by themselves
-- [ ] Phase 3: new look, sliders, Trends, pill counter, questions for the surgeon
+- [x] Phase 2: rules, notes and updates by themselves
+- [x] Phase 3: new look, sliders, Trends, pill counter, questions for the surgeon
 - [ ] Phase 4: alarms
 
 ## Decisions

@@ -51,9 +51,9 @@ back to it, and every hour. The new version downloads in the background and is s
 when nothing would be lost (`window.appBusy`, half typed text).
 
 ## Gotchas
-- The old app's files are still at the top of the repo, on purpose, for one step: if GitHub Pages is
-  still set to "Deploy from a branch", they keep the site up. Delete them once a publish by
-  `pages.yml` is confirmed live.
+- The `index.html` at the top of the repo isn't the app. It shows only if Settings > Pages > Source is
+  "Deploy from a branch": then GitHub's own publisher ("pages build and deployment") runs too, and can
+  finish last. Running "Publish the app" again puts the app back.
 - The Home Screen app and Safari keep separate logs.
 - The other app at chromedigi.github.io deletes every saved file set on the address when it
   updates, this app's too. The log isn't in there. `refill` in `sw.js` (added to the kit's
