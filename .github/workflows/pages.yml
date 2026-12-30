@@ -29,7 +29,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
-      # The dose timing rules have to pass, or nothing is published.
+      # Nothing is published if a script is broken or a dose timing rule fails.
+      - run: for f in app/*.js; do node --check "$f" || exit 1; done
       - run: node tests/run.js
       - run: node tools/make-site.mjs "$APP" _site
       - uses: actions/configure-pages@v6

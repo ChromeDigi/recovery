@@ -31,6 +31,8 @@ function make(n) { // a fresh publish of the app, with a visible word changed
   /* 2. New phone, offline */
   c = await phone(); g = await open(c); ok(await settled(g, "1:true"), "first visit saves the app on the phone");
   await c.setOffline(true); await g.reload(); await g.waitForTimeout(300); ok((await n(g)) === "1", "opens offline"); await c.setOffline(false);
+  await g.evaluate(async () => { for (const k of await caches.keys()) await caches.delete(k); }); await g.close(); g = await open(c); await settled(g, "1:true"); await g.waitForTimeout(800); await c.setOffline(true); await g.close(); g = await open(c);
+  ok((await n(g)) === "1" && await g.evaluate(() => typeof Core === "object"), "still opens offline after another app on the address wiped the saved files"); await c.setOffline(false);
 
   /* 3. Ten updates in a row */
   let good = 0;

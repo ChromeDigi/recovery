@@ -44,6 +44,7 @@ when nothing would be lost (`window.appBusy`, half typed text).
 ## Gotchas
 - The Home Screen app and Safari keep separate logs.
 - The other app at chromedigi.github.io deletes every saved file set on the address when it
-  updates, this app's too. The log isn't in there, and the files come back on the next open.
+  updates, this app's too. The log isn't in there. `refill` in `sw.js` (added to the kit's
+  `make-site.mjs`) downloads missing files again on the next open with a connection.
 - `sw.js` still deletes `recovery-v1`, the saved files of the version before updates were
   automatic. Safe to remove once every phone has opened a newer one.
