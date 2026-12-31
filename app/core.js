@@ -67,6 +67,30 @@
     return { v: 1, rev: num(r.rev, 0, 1e15, 0), settings: s, entries, water, questions, backupAt: num(r.backupAt, 1e12, 4e12, 0) };
   }
 
+  /* A plain list, one dose per line: "1/5/2030 9:30 AM  Tylenol 500 mg (note)". Reads only what it's sure of.
+     Lines it can't read come back in bad, so the screen can show them instead of dropping them. */
+  function parseList(text, now) {
+    const entries = [], bad = [], seen = new Set(); let same = 0;
+    for (const line of String(text).split(/\r?\n/).map((l) => l.replace(/[\u00a0\u202f]/g, " ").trim()).filter(Boolean)) {
+      const m = line.match(/^[•*–-]?\s*(~?)\s*(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2}),?\s+(~?)(\d{1,2}):(\d{2})\s*([ap])\.?m\.?[\s,:–-]+(.+)$/i);
+      if (!m) { bad.push(line); continue; }
+      const y = +m[4] < 100 ? 2000 + +m[4] : +m[4], h = +m[6], d = new Date(y, m[2] - 1, +m[3], (h % 12) + (/p/i.test(m[8]) ? 12 : 0), +m[7]), at = +d;
+      if (h < 1 || h > 12 || +m[7] > 59 || d.getMonth() !== m[2] - 1 || d.getDate() !== +m[3] || at < 1e12 || at > now + MIN) { bad.push(line); continue; }
+      let rest = m[9], note = ""; const verify = /\[needs checking\]/i.test(rest); rest = rest.replace(/\s*\[needs checking\]/i, "");
+      const p = rest.indexOf("("), q = rest.lastIndexOf(")"); if (p > 0 && q > p) { note = rest.slice(p + 1, q).trim(); rest = (rest.slice(0, p) + " " + rest.slice(q + 1)).trim(); }
+      const a = rest.match(/^(.*?[a-z].*?)[\s,:]+(\d[\d,]*(?:\.\d+)?)\s*mg\b[.,;]?\s*(.*)$/i), name = (a ? a[1] : rest).trim().slice(0, 60), mg = a ? +a[2].replace(/,/g, "") : null;
+      if (!/[a-z]/i.test(name) || (!a && /\d/.test(rest)) || (a && !(mg > 0 && mg <= 10000))) { bad.push(line); continue; }
+      if (a && a[3]) note = [note, a[3]].filter(Boolean).join(". ");
+      const med = /^(tylenol|acetaminophen)$/i.test(name) ? "tylenol" : /^(oxycodone|roxicodone)( ir)?$/i.test(name) ? "oxycodone" : /^(advil|ibuprofen|motrin)$/i.test(name) ? "advil" : "other";
+      const e = { type: "med", med, mg, at, note: note.slice(0, 500) }; if (med === "other") { e.name = name; e.sedating = RX_SEDATING.test(name); }
+      if (m[1] || m[5]) e.approx = true; if (verify || /hard to read|not sure|unsure|read as|verify/i.test(note)) e.verify = true;
+      const k = doseKey(e); if (seen.has(k)) { same++; continue; } seen.add(k); e.id = "l-" + k; entries.push(e);
+    }
+    return { entries: entries.sort((x, y) => x.at - y.at), bad, same };
+  }
+  /* The same medicine, amount and minute is the same dose, however it got here. */
+  const doseKey = (e) => (e.med === "other" ? "other-" + e.name.toLowerCase() : e.med) + "-" + (e.mg == null ? "x" : e.mg) + "-" + Math.floor(e.at / MIN);
+
   const doses = (S, med, skip) => S.entries.filter((e) => e.type === "med" && e.med === med && e.id !== skip);
 
   /* How far apart: oxycodone follows the strength. Pills taken close together count as one bigger dose,
@@ -184,6 +208,6 @@
   const dulcOn = (S, key) => S.entries.filter((e) => e.type === "dulc" && dayKey(e.at) === key).reduce((n, e) => n + (S.settings.dulc.unit === "times" ? 1 : e.qty), 0);
   const postop = (surgery, now) => { if (!surgery) return null; const [y, m, d] = surgery.split("-").map(Number), n = new Date(now); return Math.round((Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()) - Date.UTC(y, m - 1, d)) / D); };
 
-  g.Core = { H, D, MIN, APAP_OTC, APAP_MAX, MEDS, defaults, clean, dayKey, marks, rolling, projected, fitsAt, checks, sedatives, nsaids, pillsLeft, attention, dayOf, unknownNear, painOn, dulcOn, postop, N, RX_SEDATING };
+  g.Core = { H, D, MIN, APAP_OTC, APAP_MAX, MEDS, defaults, clean, parseList, doseKey, dayKey, marks, rolling, projected, fitsAt, checks, sedatives, nsaids, pillsLeft, attention, dayOf, unknownNear, painOn, dulcOn, postop, N, RX_SEDATING };
   if (typeof module !== "undefined") module.exports = g.Core;
 })(typeof self !== "undefined" ? self : globalThis);
