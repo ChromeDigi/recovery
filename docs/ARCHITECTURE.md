@@ -33,7 +33,8 @@ tools/make-site.mjs  from the starter kit: makes _site, sw.js and version.json
 - Trends: `trends`, `painChart`. Chart colors are the `--m-` ones, checked for color-blind readers.
 - Saving: `persist`, `change` and `doUndo` in `app.js`. Every change goes through `change`.
 - Everything tappable has `data-a="name"`, and `A.name` in `app.js` is what it does.
-- Exports: `text`, `csv`, `give`. Restore: `readBackup`.
+- Exports: `text`, `csv`, `give`. Restore: `readBackup`. A pasted list of
+  doses: `parseList` in `core.js`, `listSheet` in `app.js`.
 
 ## Data
 One object, `{v, rev, settings, entries, water, questions, backupAt}`, written at once to localStorage

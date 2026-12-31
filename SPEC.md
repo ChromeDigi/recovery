@@ -47,7 +47,9 @@ A list that goes along in the text shared with the surgeon.
 ### History, export and backup
 Everything by day, filters, edit, undo, copy, text for the surgeon, CSV, JSON backup and
 restore.
-**Done when:** a backup restores the same log on an empty phone.
+A plain list, one dose on each line, can be pasted in too. It shows what it read before adding.
+**Done when:** a backup restores the same log on an empty phone, and a pasted list of doses adds
+each one once.
 
 ### Updates by themselves
 **Done when:** a change on `main` shows on the phone without the owner doing anything.
